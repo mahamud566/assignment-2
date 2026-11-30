@@ -1,0 +1,16 @@
+version: 0.0
+os: linux
+files:
+  - source: deploy.env
+    destination: /opt/my-app
+    overwrite: true
+hooks:
+  ApplicationStop:
+    - location: scripts/stop.sh
+      timeout: 60
+  ApplicationStart:
+    - location: scripts/start.sh
+      timeout: 300
+  ValidateService:
+    - location: scripts/validate.sh
+      timeout: 60
