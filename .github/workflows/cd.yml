@@ -1,0 +1,78 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag to deploy"
+        required: true
+
+permissions:
+  id-token: write   # for OIDC
+  contents: read
+
+env:
+  AWS_REGION: ap-southeast-1
+  ECR_REPOSITORY: my-app
+  CD_APP: my-app
+  CD_GROUP: my-app-prod
+  S3_BUCKET: my-codedeploy-bundles
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::<ACCOUNT_ID>:role/github-actions-codedeploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Resolve image tag
+        id: vars
+        run: |
+          TAG="${{ github.event.inputs.image_tag || github.event.workflow_run.head_sha }}"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+
+      - name: Login to ECR (to get registry URL)
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build deployment bundle
+        run: |
+          mkdir -p bundle
+          cp -r deploy/* bundle/
+          cat > bundle/deploy.env <<EOF
+          ECR_REGISTRY=${{ steps.ecr.outputs.registry }}
+          ECR_REPOSITORY=${{ env.ECR_REPOSITORY }}
+          IMAGE_TAG=${{ steps.vars.outputs.tag }}
+          AWS_REGION=${{ env.AWS_REGION }}
+          EOF
+          cd bundle && zip -r ../bundle.zip .
+
+      - name: Upload bundle to S3
+        run: |
+          aws s3 cp bundle.zip s3://${{ env.S3_BUCKET }}/${{ env.CD_APP }}/${{ steps.vars.outputs.tag }}.zip
+
+      - name: Create CodeDeploy deployment
+        id: deploy
+        run: |
+          DEPLOYMENT_ID=$(aws deploy create-deployment \
+            --application-name ${{ env.CD_APP }} \
+            --deployment-group-name ${{ env.CD_GROUP }} \
+            --s3-location bucket=${{ env.S3_BUCKET }},key=${{ env.CD_APP }}/${{ steps.vars.outputs.tag }}.zip,bundleType=zip \
+            --description "Deploy ${{ steps.vars.outputs.tag }} from GitHub Actions" \
+            --query deploymentId --output text)
+          echo "id=$DEPLOYMENT_ID" >> $GITHUB_OUTPUT
+
+      - name: Wait for deployment
+        run: aws deploy wait deployment-successful --deployment-id ${{ steps.deploy.outputs.id }}
