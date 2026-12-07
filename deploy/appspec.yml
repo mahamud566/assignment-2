@@ -11,16 +11,16 @@ file_exists_behavior: OVERWRITE
 
 hooks:
   BeforeInstall:
-    - location: scripts/stop.sh
+    - location: deploy/stop.sh
       timeout: 300
       runas: root
 
   ApplicationStart:
-    - location: scripts/start.sh
+    - location: deploy/start.sh
       timeout: 600
       runas: root
 
   ValidateService:
-    - location: scripts/validate.sh
+    - location: deploy/validate.sh
       timeout: 180
       runas: root
