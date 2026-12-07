@@ -55,7 +55,7 @@ jobs:
           cat > bundle/deploy.env <<EOF
           ECR_REGISTRY=${{ steps.ecr.outputs.registry }}
           ECR_REPOSITORY=${{ env.ECR_REPOSITORY }}
-          IMAGE_TAG=${{ steps.vars.outputs.tag }}
+          IMAGE_TAG=sha-${{ steps.vars.outputs.tag }}
           AWS_REGION=${{ env.AWS_REGION }}
           EOF
           cd bundle && zip -r ../bundle.zip .
