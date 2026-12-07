@@ -1,3 +1,3 @@
 #!/bin/bash
-docker stop my-app 2>/dev/null || true
-docker rm my-app 2>/dev/null || true
+docker stop decor-app 2>/dev/null || true
+docker rm decor-app 2>/dev/null || true
