@@ -1,5 +1,5 @@
 
-name: Build and Push Website Image to ECR
+name: CI
 
 on:
   push:
