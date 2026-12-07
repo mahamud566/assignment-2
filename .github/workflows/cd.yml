@@ -16,11 +16,12 @@ permissions:
   contents: read
 
 env:
-  AWS_REGION: ap-southeast-1
-  ECR_REPOSITORY: my-app
-  CD_APP: my-app
-  CD_GROUP: my-app-prod
-  S3_BUCKET: my-codedeploy-bundles
+  AWS_REGION: ${{ secrets.AWS_REGION }}
+  ECR_REPOSITORY: ${{ secrets.REPO_NAME }}
+  CD_APP: decor-app
+  CD_GROUP: decor-app-dg
+  S3_BUCKET: ${{ secrets.S3_BUCKET }}
+  S3_KEY_PREFIX: codedeploy-bundles/decor-app
 
 jobs:
   deploy:
@@ -34,7 +35,7 @@ jobs:
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::<ACCOUNT_ID>:role/github-actions-codedeploy
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Resolve image tag
@@ -61,7 +62,8 @@ jobs:
 
       - name: Upload bundle to S3
         run: |
-          aws s3 cp bundle.zip s3://${{ env.S3_BUCKET }}/${{ env.CD_APP }}/${{ steps.vars.outputs.tag }}.zip
+          aws s3 cp bundle.zip \
+          s3://${{ env.S3_BUCKET }}/${{ env.S3_KEY_PREFIX }}/${{ steps.vars.outputs.tag }}.zip
 
       - name: Create CodeDeploy deployment
         id: deploy
@@ -69,7 +71,7 @@ jobs:
           DEPLOYMENT_ID=$(aws deploy create-deployment \
             --application-name ${{ env.CD_APP }} \
             --deployment-group-name ${{ env.CD_GROUP }} \
-            --s3-location bucket=${{ env.S3_BUCKET }},key=${{ env.CD_APP }}/${{ steps.vars.outputs.tag }}.zip,bundleType=zip \
+            --s3-location bucket=${{ env.S3_BUCKET }},key=${{ env.S3_KEY_PREFIX }}/${{ steps.vars.outputs.tag }}.zip,bundleType=zip \
             --description "Deploy ${{ steps.vars.outputs.tag }} from GitHub Actions" \
             --query deploymentId --output text)
           echo "id=$DEPLOYMENT_ID" >> $GITHUB_OUTPUT
